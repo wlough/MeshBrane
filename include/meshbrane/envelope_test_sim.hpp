@@ -11,13 +11,44 @@
 #include "meshbrane/membrane.hpp"
 #include "meshbrane/meshbrane_data_types.hpp"
 #include "meshbrane/simulation_base.hpp"
+#include "meshbrane/time_series.hpp"
 #include "meshbrane/viewer.hpp"
 #include <cassert>
-#include <cstdint>
 #include <filesystem>
 #include <numbers>
 
 namespace meshbrane {
+
+class EnvelopeTestSimData {
+public:
+  TimeSeries<double> t_;
+  TimeSeries<Samples3d> filament_xyz_coord_V_;
+  TimeSeries<Samples3d> envelope_xyz_coord_V_;
+
+  EnvelopeTestSimData() = default;
+  EnvelopeTestSimData(const std::filesystem::path &data_dir) {
+    t_ = TimeSeries<double>(data_dir / "t.dat");
+    filament_xyz_coord_V_ =
+        TimeSeries<Samples3d>(data_dir / "filament_xyz_coord_V.dat");
+    envelope_xyz_coord_V_ =
+        TimeSeries<Samples3d>(data_dir / "envelope_xyz_coord_V.dat");
+  }
+  void save_file() {
+    t_.save_file();
+    filament_xyz_coord_V_.save_file();
+    envelope_xyz_coord_V_.save_file();
+  }
+  void append_file() {
+    t_.append_file();
+    filament_xyz_coord_V_.append_file();
+    envelope_xyz_coord_V_.append_file();
+  }
+  void clear() {
+    t_.samples_.clear();
+    filament_xyz_coord_V_.samples_.clear();
+    envelope_xyz_coord_V_.samples_.clear();
+  }
+};
 
 class EnvelopeTestSim : public SimulationBase {
 public:
@@ -30,6 +61,7 @@ public:
 
   bool save_sim_data_{true};
 
+  EnvelopeTestSimData data_;
   Membrane envelope_;
   Elastica1D filament_;
 
@@ -38,6 +70,15 @@ public:
   bool no_graph_{false};
 
   EnvelopeTestSim(const std::filesystem::path &path_to_parameters);
+
+  void add_data_samples() {
+    if (!save_sim_data_) {
+      return;
+    }
+    data_.t_.add_sample(t_);
+    // data_.envelope_xyz_coord_V_.add_sample(envelope_.xyz_coord_V_);
+    data_.filament_xyz_coord_V_.add_sample(filament_.xyz_coord_V_);
+  }
 
   double dt_max();
   void evolve_until_next_frame();

@@ -50,7 +50,15 @@ EnvelopeTestSim::EnvelopeTestSim(const fs::path &path_to_parameters)
     throw std::runtime_error("Fatal error: no parameters found for Membrane");
   }
 
-  filament_.default_init();
+  if (parameters_["filament"]) {
+    printf("set filament_\n");
+    filament_ = Elastica1D(parameters_, parameters_["filament"]);
+    printf("Initialized filament_\n");
+  } else {
+    throw std::runtime_error("Fatal error: no parameters found for Elastica1D");
+  }
+
+  // filament_.default_init();
 
   // init_concentric_spheres();
   // init_with_npcs();
@@ -76,6 +84,15 @@ EnvelopeTestSim::EnvelopeTestSim(const fs::path &path_to_parameters)
   envelope_.apply_internal_interactions();
   printf("Applied envelope internal forces\n");
   filament_.apply_internal_interactions();
+
+  if (save_sim_data_) {
+    data_ = EnvelopeTestSimData(raw_data_dir_);
+    printf("Initialized data_\n");
+    add_data_samples();
+    printf("Added data samples\n");
+    data_.save_file();
+    data_.clear();
+  }
 }
 
 // Core methods
@@ -95,6 +112,8 @@ void EnvelopeTestSim::print_info() {
   // double dt = envelope_.dt_;
   // double kBT = kBT_;
   // envelope_.run_force_mag_test(dt, kBT, rng_);
+  // filament_.print_debug_info(dt_mean_, kBT_, rng_);
+  filament_.print_info();
 }
 
 void EnvelopeTestSim::apply_pair_interactions() {
@@ -134,6 +153,7 @@ double EnvelopeTestSim::dt_max() {
   // printf("EnvelopeTestSim::dt_max\n");
   double dt_max = dt_max_;
   dt_max = std::min(dt_max, envelope_.dt_max());
+  // dt_max = std::min(dt_max, filament_.estimate_stable_timestep());
   // dt_max = std::min(dt_max, spindle_.dt_max());
   return dt_max;
 }
@@ -209,7 +229,7 @@ void EnvelopeTestSim::run_no_graph() {
       return;
     }
     evolve_until_next_frame();
-    // add_data_samples();
+    add_data_samples();
   }
 }
 
@@ -238,7 +258,7 @@ void EnvelopeTestSim::run(int argc, char *argv[]) {
         }
 
         evolve_until_next_frame();
-        // add_data_samples();
+        add_data_samples();
         return false;
       };
   viewer_.iglviewer_.launch(false, run_name_, viewer_.width_, viewer_.height_);
@@ -259,14 +279,14 @@ void EnvelopeTestSim::write_outputs() {
     fs::path frame_path = get_frame_path();
     viewer_.save_frame(frame_path);
   }
-  // if (save_sim_data_) {
-  //   double t0 = data_.t_.first();
-  //   double t1 = data_.t_.last();
-  //   double Dt = t1 - t0;
-  //   if (dt_save_ < Dt) {
-  //     data_.append_file();
-  //   }
-  // }
+  if (save_sim_data_) {
+    double t0 = data_.t_.first();
+    double t1 = data_.t_.last();
+    double Dt = t1 - t0;
+    if (dt_save_ < Dt) {
+      data_.append_file();
+    }
+  }
 
   // fs::path ply_path = get_envelope_ply_path();
   // envelope_.write_he_ply(ply_path);
