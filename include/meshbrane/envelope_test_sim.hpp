@@ -5,6 +5,7 @@
  * @brief Prototyping...
  */
 
+#include "meshbrane/elastica1d.hpp"
 #include "meshbrane/kmc.hpp"
 #include "meshbrane/matrix_mesh.hpp"
 #include "meshbrane/membrane.hpp"
@@ -30,6 +31,7 @@ public:
   bool save_sim_data_{true};
 
   Membrane envelope_;
+  Elastica1D filament_;
 
   double dt_mean_{0.0};
 
@@ -662,7 +664,8 @@ public:
   void init_make_hole_test() {
     printf("EnvelopeTestSim::init_make_hole_test()\n");
 
-    MatrixMesh m = MatrixMesh::icososphere(3);
+    // MatrixMesh m = MatrixMesh::icososphere(3);
+    MatrixMesh m = MatrixMesh::spherical_shell(3, 0.05);
 
     printf("EnvelopeTestSim::init_make_hole_test() - 0\n");
 
@@ -678,7 +681,7 @@ public:
     printf("Nb0 = %d\n", Nb0);
     printf("Nh0 = %d\n", Nh0);
 
-    int v0 = 0;
+    int v0 = 2;
 
     double r_max = 0.15;
     // int v1 = m.find_opposite_vertex(v0, r_max);

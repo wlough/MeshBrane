@@ -359,11 +359,20 @@ public:
   static MatrixMesh spherical_shell(int num_refinements, double h);
 
   /**
-   * @brief Construct a tube between closed loops
+   * @brief Construct a tube between closed loops.
+   *
    * @param xyz_loop0 vertices of boundary loop
    * @param xyz_loop1
    * @param Nz
    * @return MatrixMesh
+   *
+   * @details
+   * Nv = Nphi*Nz
+   * Ne = Nphi*(3*Nz-2)
+   * Nf = 2*Nphi*(Nz-1)
+   * Nh = 2*Nphi*(3*Nz-2)
+   * Nb = 2
+   *
    */
   static MatrixMesh tube_between_loops(Samples3d xyz_loop0, Samples3d xyz_loop1,
                                        int Nz);
@@ -527,6 +536,7 @@ public:
   bool some_boundary_contains_v(int v) const;
   bool h_is_locally_delaunay(int h) const;
   bool h_is_flippable(int h) const;
+  bool vertices_are_adjacent(int v0, int v1) const;
 
   ///////////////////////////////////////////////////////
   // Generators /////////////////////////////////////////
@@ -775,11 +785,327 @@ public:
 
   void glue_boundaries(int b0, int b1);
 
+  /**
+   * @brief For a given vertex v0, find the closest vertex v1 satisfying:
+   *
+   * @param v0
+   * @param r_max
+   *
+   */
   int find_opposite_vertex(int v0, double r_max = 0.1);
 
   void remove_v_neighborhood(int v);
 
   void remove_v_and_v_opposite_neighborhood(int v0, double r_max = 0.1);
+
+  /**
+   * @brief Construct a handle centered on vertices v0 and v1
+   *
+   * @param v0
+   * @param v1
+   * @param Nz
+   *
+   * @details
+   *
+   *
+   * dNv = Nphi*(Nz-2)-2
+   * dNe = 3*Nphi*(Nz-2)
+   * dNf = 2*Nphi*(Nz-2)
+   * dNh = 6*Nphi*(Nz-2)
+   * dNb = 0
+   *
+   *```
+   *
+   *
+   *
+   *
+   *
+   *
+   *     n0 out
+   *                  --->
+   *               ---------
+   *          _  / \       / \
+   *           //   \     / /\\\
+   *          //     \   /    \\\/ H_loop0[0]
+   *          /       \ / ___\  \
+   *          ---------v0---------
+   *          \       / \       /
+   *         /\\     /   \     //
+   *           \\   /     \   //_ H_loop0[1]
+   *             \ /       \ /
+   *               ---------
+   *                  <---
+   *
+   *    n1 in
+   *                  <---
+   *               ---------
+   *             / \       / \  _ H_loop1[0]
+   *           //   \     /  \\\
+   *         \//     \   //\ _\\\
+   *          /       \ //      \
+   *          ---------v1---------
+   *          \       / \       /
+   *          \\     /   \     //\ H_loop1[1]
+   *          _\\   /     \   //
+   *             \ /       \ /
+   *               ---------
+   *                  --->
+   *
+   *
+   *
+   *
+   *
+   *                  --->
+   *               ---------
+   *          _  /           \
+   *           //           /\\\
+   *          //              \\\/ H_loop0[0]
+   *          /                 \
+   *
+   *          \                 /
+   *         /\\               //
+   *           \\             //_
+   *             \           /
+   *               ---------
+   *                  <---
+   *
+   *
+   * --------------------------------------------------------------
+   * With Np = # phi-samples and Nz = # z-samples the handle needs
+   * Nv = Np * Nz
+   * Ne = Np * (3 * Nz - 2)
+   * Nf = 2 * Np * (Nz - 1)
+   * Nh = 2 * Np * (3 * Nz - 2)
+   *
+   * ----------------------------
+   * View from handle central axis looking towards surface with normal towards
+   * your face.
+   *
+   *
+   * r   \ c   0              1              2          Np-1
+   *                ---->          ---->                       ---->
+   * 0        V[0]-----------V[1]-----------V[2]-.....-V[Np-1]]--------V[0]
+   *           |    <----   / |            / |    ...     |           / |
+   *           ||         /   |          /   |    ...     |         /   |
+   *           ||/      /     |        /     |    ...     |       /     |
+   *           |      /       |      /       |    ...     |     /       |
+   *           |    /         |    /         |    ...     |   /         |
+   *           |  /           |  /           |    ...     | /           |
+   * 1        V[Np]------- V[Np+1]--------V[Np+2]-...-V[2*Np-1]]------V[Np]
+   *           |            / |            / |     ...    |           / |
+   *           |          /   |          /   |     ...    |         /   |
+   *           |        /     |        /     |     ...    |       /     |
+   *           |      /       |      /       |     ...    |     /       |
+   *           |    /         |    /         |     ...    |   /         |
+   *           |  /           |  /           |     ...    | /           |
+   * 2       V[2*Np]------V[2*Np+1]------V[2*Np+2]-...-V[3*Np-1]]----V[2*Np]
+   *           :              :              :            :             :
+   *           :              :              :            :             :
+   *           :              :              :            :             :
+   * z                ...-V[z*Np+p]-----V[z*Np+p+1]-...
+   *                          |            / |
+   *                          |          /   |
+   *                          |        /     |
+   *                          |      /       |
+   *                          |    /         |
+   *                          |  /           |
+   * z+1            ...-V[(z+1)*Np+p]---V[(z+1)*Np+p+1]-...
+   *           :              :              :            :             :
+   *           :              :              :            :             :
+   *           :              :              :            :             :
+   * Nz-2    V[2*Np]------V[2*Np+1]------V[2*Np+2]-...-V[3*Np-1]]----V[2*Np]
+   *           |            / |            / |     ...    |           / |
+   *           |          /   |          /   |     ...    |         /   |
+   *           |        /     |        /     |     ...    |       /     |
+   *           |      /       |      /       |     ...    |     /       |
+   *           |    /         |    /         |     ...    |   /         |
+   *           |  /           |  /           |     ...    | /           |
+   * Nz-1  V[(Nz-1)*Np]------V[2*Np+1]------V[2*Np+2]-...-V[Nz*Np-1]]----V[2*Np]
+   *
+   *
+   *
+   *
+   *
+   *               p             p+1
+   *               :              :
+   *               :              :
+   *               |     -->      |
+   * z     ...-V[z*Np+p]-----V[z*Np+p+1]-...
+   *               |   <--   /    |
+   *               |     _  /     |
+   *               ||     //      |
+   *               ||/   //       |
+   *               |     /        |
+   *               |    /         |
+   * z+1 ...-V[(z+1)*Np+p]---V[(z+1)*Np+p+1]-...
+   *               |              |
+   *               :              :
+   *               :              :
+   *
+   *
+   *
+   *
+   *
+   *
+   *
+   *                                     p                        p+1
+   *                                     :                         :
+   *                                     :                         :
+   *                                     |         ---->           |
+   * z                           ...-V[z*Np+p]----------------V[z*Np+p+1]-...
+   *                                   / |         <----         / |
+   *                                 /   |                     /   |
+   *                               /     |                   /     |
+   *                      __     /       |          __     /       |
+   *                        /  /       /|||           /  /       /|||
+   *                      /  /  /       |||         /  /  /       |||
+   *                    /  /  /         |||/      /  /  /         |||/
+   *                     /  /__          |         /  /__          |
+   *                   /                 |       /                 |
+   *                 /                   |     /                   |
+   *               /                     |   /                     |
+   *             /        ---->          | /        ---->          |
+   * z+1         ------------------V[(z+1)*Np+p]-------------V[(z+1)*Np+p+1]-...
+   *                                     |          <----          |
+   *                                     :                         :
+   *                                     :                         :
+   *
+   *
+   *
+   *
+   *
+   *
+   *
+   *
+   *
+   *
+   *
+   *               p                        p+1
+   *               :                         :
+   *               :                         :
+   *               |         ---->           |
+   * z     ...-V[z*Np+p]----------------V[z*Np+p+1]-...
+   *               |         <----         / |
+   *               |                     /   |
+   *               |                   /     |
+   *               |         __      /       |
+   *             /|||          /   /       /|||
+   *              |||        /   /  /       |||
+   *              |||/     /   /  /         |||/
+   *               |         /  /__          |
+   *               |       /                 |
+   *               |     /                   |
+   *               |   /                     |
+   *               | /        ---->          |
+   * z+1 ...-V[(z+1)*Np+p]-------------V[(z+1)*Np+p+1]-...
+   *               |          <----          |
+   *               :                         :
+   *               :                         :
+   *
+   *
+   *
+   *               p                        p+1
+   *               :                         :
+   *               :                         :
+   *               |                         |
+   * z     ...-V[z*Np+p]----------------V[z*Np+p+1]-...
+   *               |                         |
+   *               |                         |
+   *               |                         |
+   *               |                         |
+   *               |                         |
+   *               |        box z*Np+p       |
+   *               |                         |
+   *               |                         |
+   *               |                         |
+   *               |                         |
+   *               |                         |
+   *               |                         |
+   * z+1 ...-V[(z+1)*Np+p]-------------V[(z+1)*Np+p+1]-...
+   *               |                         |
+   *               :                         :
+   *               :                         :
+   *
+   *               p                        p+1
+   *               :                         :
+   *               :                         :
+   *               |                         |
+   * z     ...-V[z*Np+p]----------------V[z*Np+p+1]-...
+   *               |                       / |
+   *               |  tri 2*(z*Np+p)     /   |
+   *               |                   /     |
+   *               |                 /       |
+   *               |               /         |
+   *               |             /           |
+   *               |           /             |
+   *               |         /               |
+   *               |       /                 |
+   *               |     /                   |
+   *               |   /  tri 2*(z*Np+p)+1   |
+   *               | /                       |
+   * z+1 ...-V[(z+1)*Np+p]-------------V[(z+1)*Np+p+1]-...
+   *               |                         |
+   *               :                         :
+   *               :                         :
+   *
+   *
+   *
+   *
+   *
+   *
+   *
+   *
+   *              p           p+1
+   *              :            :
+   *              :            :
+   *              |    -->     |
+   * z     ...-V[z*Np+p]-----V[z*Np+p+1]-...
+   *              |   <--  /   |
+   *              |       /    |
+   *              |      /     |
+   *              |     /      |
+   *              |    /       |
+   *              |   /        |
+   * z+1 ...-V[(z+1)*Np+p]---V[(z+1)*Np+p+1]-...
+   *              |            |
+   *              :            :
+   *              :            :
+   *
+   *
+   *
+   *
+   *
+   *                                     p                        p+1
+   *                                     :                         :
+   *                                     :                         :
+   *                                     |         ---->           |
+   * z                           ...-V[z*Np+p]----------------V[z*Np+p+1]-...
+   *                                   / |         <----         / |
+   *                                 /   |                     /   |
+   *                               /     |                   /     |
+   *                      __     /       |          __     /       |
+   *                        /  /       /|||           /  /       /|||
+   *                      /  /  /       |||         /  /  /       |||
+   *                    /  /  /         |||/      /  /  /         |||/
+   *                     /  /__          |         /  /__          |
+   *                   /                 |       /                 |
+   *                 /                   |     /                   |
+   *               /                     |   /                     |
+   *             /        ---->          | /        ---->          |
+   * z+1         ------------------V[(z+1)*Np+p]-------------V[(z+1)*Np+p+1]-...
+   *                                     |          <----          |
+   *                                     :                         :
+   *                                     :                         :
+   *
+   *
+   *
+   *
+   *
+   * ```
+   */
+  void add_handle(int v0, int v1, int Nz);
+
+  void add_handle_to_opposite_vertex(int v0, double r_max, int Nz);
 
   void reverse_orientation();
 

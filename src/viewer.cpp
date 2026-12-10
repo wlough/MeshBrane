@@ -443,6 +443,23 @@ void Viewer::draw_rigid_mt_bundle(RigidMTBundle &mt_bundle) {
   iglviewer_.data().add_edges(Pa, Pb, Color);
 }
 
+void Viewer::draw_elastica1d(Elastica1D &m) {
+  const int Ne = m.num_edges();
+  if (Ne <= 0) {
+    return;
+  }
+
+  Samples3d rgb(Ne, 3);
+  rgb.rowwise() = m.rgba_.head<3>().transpose();
+
+  auto &data = iglviewer_.data();
+
+  data.add_edges(m.xyz_coord_V_.topRows(Ne), m.xyz_coord_V_.bottomRows(Ne),
+                 rgb);
+
+  data.line_width = 2.0;
+}
+
 void Viewer::draw_mt_bundle_spb_axes(RigidMTBundle &mt_bundle,
                                      SphericalSPB &spb1, SphericalSPB &spb2) {
   Vec3d ez_mt = mt_bundle.rotation_matrix_center_.col(2);

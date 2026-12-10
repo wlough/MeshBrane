@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <iostream>
 #include <numbers>
+#include <numeric> // std::iota
 #include <stdexcept>
 #include <string>
 #include <unordered_set> // std::unordered_set
@@ -1524,6 +1525,16 @@ bool MatrixMesh::h_is_flippable(int h) const {
   return true;
 }
 
+bool MatrixMesh::vertices_are_adjacent(int v0, int v1) const {
+
+  for (int h : generate_H_out_v_clockwise(v0)) {
+    if (v_head_h(h) == v1) {
+      return true;
+    }
+  }
+
+  return false;
+}
 ///////////////////////////////////////////////////////
 // Generators /////////////////////////////////////////
 ///////////////////////////////////////////////////////
@@ -3088,7 +3099,6 @@ int MatrixMesh::find_opposite_vertex(int v0, double r_max) {
   Vec3d x0 = xyz_coord_v(v0);
   Vec3d n0 = normal_v(v0); // = -ez
   int valance0 = get_valence_v(v0);
-  // double r_max = 0.1;
 
   int v_opposite = -1;
   double dist_opposite = std::numeric_limits<double>::max();
@@ -3147,17 +3157,11 @@ void MatrixMesh::remove_v_neighborhood(int v) {
     H_remove.push_back(ht);
   }
 
-  printf("MatrixMesh::remove_v_and_v_opposite_neighborhood Nv0 = %d\n", Nv0);
-  printf("MatrixMesh::remove_v_and_v_opposite_neighborhood v = %d\n", v);
   swap_vertex_indices(v, Nv0 - 1);
   v = Nv0 - 1;
-  printf("MatrixMesh::remove_v_and_v_opposite_neighborhood  - 1\n");
   move_edge_indices_to_end(E_remove);
-  printf("MatrixMesh::remove_v_and_v_opposite_neighborhood  - 2\n");
   move_face_indices_to_end(F_remove);
-  printf("MatrixMesh::remove_v_and_v_opposite_neighborhood  - 3\n");
   move_half_edge_indices_to_end(H_remove);
-  printf("MatrixMesh::remove_v_and_v_opposite_neighborhood  - 4\n");
 
   int Nv = Nv0 - 1;
   int Ne = Ne0 - E_remove.size();
@@ -3174,7 +3178,6 @@ void MatrixMesh::remove_v_neighborhood(int v) {
       h_out_V_[vt] = h_bdry;
     }
   }
-  printf("MatrixMesh::remove_v_and_v_opposite_neighborhood  - 5\n");
   std::reverse(H_bdry.begin(), H_bdry.end());
   xyz_coord_V_.conservativeResize(Nv, 3);
   h_out_V_.conservativeResize(Nv);
@@ -3403,6 +3406,230 @@ Eigen::Matrix<int, Eigen::Dynamic, 3> MatrixMesh::get_V_cycle_F1() const {
   }
 
   return V_cycle_F;
+}
+
+void MatrixMesh::add_handle_to_opposite_vertex(int v0, double r_max, int Nz) {
+
+  check_v(v0);
+
+  int v1 = find_opposite_vertex(v0, r_max);
+
+  add_handle(v0, v1, Nz);
+}
+
+void MatrixMesh::add_handle(int v0, int v1, int Nz) {
+  check_v(v0);
+  check_v(v1);
+
+  // if (v0 == v1 || Nz < 2) {
+  //   throw std::runtime_error(
+  //       "add_handle requires distinct vertices and Nz >= 2");
+  // }
+  if (v0 == v1) {
+    throw std::runtime_error("add_handle requires distinct vertices");
+  }
+  if (Nz < 3) {
+    throw std::runtime_error(
+        "add_handle requires Nz >= 2 because edge cases are hard");
+  }
+  // if (get_num_boundaries() != 0) {
+  //   throw std::runtime_error("add_handle requires a closed surface");
+  // }
+
+  const int Nphi = get_valence_v(v0);
+
+  if (Nphi < 3 || get_valence_v(v1) != Nphi) {
+    throw std::runtime_error("add_handle requires equal vertex valences >= 3");
+  }
+  ///////////////////////
+  // Initial counts
+  int Nv0 = get_num_vertices();
+  int Ne0 = get_num_edges();
+  int Nf0 = get_num_faces();
+  int Nh0 = get_num_half_edges();
+  ///////////////////////
+  // Net changes
+  int dNv = Nphi * (Nz - 2) - 2;
+  int dNe = 3 * Nphi * (Nz - 2);
+  int dNf = 2 * Nphi * (Nz - 2);
+  int dNh = 6 * Nphi * (Nz - 2);
+  ///////////////////////
+  // Final counts
+  int Nv = Nv0 + dNv;
+  int Ne = Ne0 + dNe;
+  int Nf = Nf0 + dNf;
+  int Nh = Nh0 + dNh;
+  ///////////////////////
+  // Handle counts
+  // Interior + 2 x boundary loops
+  // Nv_loop = Nphi (x 2)
+  // Nv_interior = (Nz-2)*Nphi
+  int Nv_handle = Nphi * Nz;
+  // Ne_loop = Nphi (x 2)
+  // Ne_interior = Nphi * (3 * Nz - 4)
+  int Ne_handle = Nphi * (3 * Nz - 2);
+  int Nf_handle = 2 * Nphi * (Nz - 1);
+  // Nh_loop = 2*Nphi (x 2)
+  // Nh_interior = 2*Nphi * (3 * Nz - 4)
+  int Nh_handle = 2 * Nphi * (3 * Nz - 2);
+
+  std::vector<int> V_handle;
+  V_handle.reserve(Nv_handle);
+  std::vector<int> E_handle;
+  E_handle.reserve(Ne_handle);
+  std::vector<int> F_handle;
+  F_handle.reserve(Nf_handle);
+  std::vector<int> H_handle;
+  H_handle.reserve(Nh_handle);
+
+  // h indices in outer boundary loop of the handle
+  std::vector<int> H_loop0;
+  H_loop0.reserve(Nphi);
+  // With normal n0 pointing out
+  //              --->                        //
+  //           ---------                      //
+  //      _  / \       / \                    //
+  //       //   \     / /\\\                  //
+  //      //     \   /    \\\/ H_loop0[0]     //
+  //      /       \ / ___\  \                 //
+  //      ---------v0--------                 //
+  //      \       / \       /                 //
+  //     /\\     /   \     //                 //
+  //       \\   /     \   //_ H_loop0[1]      //
+  //         \ /       \ /                    //
+  //           ---------                      //
+  //              <---                        //
+  for (int h : generate_H_out_v_clockwise(v0)) {
+    H_loop0.push_back(h_twin_H_[h_next_H_[h]]);
+  }
+
+  // With normal n1 pointing in
+  // generate_H_out_v_clockwise(v1) goes ccw.
+  // So, we need to collect h's backwards and flip.
+  // First, find h_out_v1 that will make
+  // generate_H_out_v_clockwise(v1, h_out_v1)
+  // H_loop1 consistent with H_loop0.
+  //                                           //
+  //                                           //
+  //                                           //
+  //           <---   min_dist loop finds      //
+  //        --------- *this vertex (hopefully) //
+  //      / \  ---> / \  _ H_loop1[0]          //
+  //    //   \  _  /  \\\                      //
+  //  \//     \\  //\ _\\\                     //
+  //   /       \\//      \                     //
+  //   ---------v1---------                    //
+  //   \       / \ --->  /                     //
+  //   \\     /   \    ///\ H_loop1[1]         //
+  //   _\\   /     \ \///                      //
+  //      \ /       \ /                        //
+  //        ---------                          //
+  //           --->                            //
+  std::vector<int> H_loop1;
+  H_loop1.reserve(Nphi);
+  double min_dist = std::numeric_limits<double>::infinity();
+  int h_out_v1 = -1;
+  for (int h : generate_H_out_v_clockwise(v1)) {
+    double dist = (xyz_coord_V_.row(v_origin_H_[h_next_H_[h_next_H_[h]]]) -
+                   xyz_coord_V_.row(v_origin_H_[H_loop0[0]]))
+                      .norm();
+    if (dist < min_dist) {
+      min_dist = dist;
+      h_out_v1 = h;
+    }
+  }
+  // h_out_V_[v1] = h_out_v1;
+  for (int h : generate_H_out_v_clockwise(v1, h_out_v1)) {
+    H_loop1.push_back(h_twin_H_[h_next_H_[h]]);
+  }
+  std::reverse(H_loop1.begin(), H_loop1.end());
+  //
+  // Indices that get removed when we make holes around v0,v1
+  // to be reused for labeling new things in the handle
+  std::vector<int> V_reuse{v0, v1};
+  // std::vector<int> E_reuse;
+  // E_reuse.reserve(2 * Nphi);
+  // std::vector<int> F_reuse;
+  // F_reuse.reserve(2 * Nphi);
+  // std::vector<int> H_reuse;
+  // H_reuse.reserve(4 * Nphi);
+  // New indices
+  std::vector<int> V_new(dNv);
+  std::iota(V_new.begin(), V_new.end(), Nv0);
+  // std::vector<int> E_new(dNe);
+  // std::iota(E_new.begin(), E_new.end(), Ne0);
+  // std::vector<int> F_new(dNf);
+  // std::iota(F_new.begin(), F_new.end(), Nf0);
+  // std::vector<int> H_new(dNh);
+  // std::iota(H_new.begin(), H_new.end(), Nh0);
+  //
+
+  ////////////////////////////////////////
+  // Vertices //
+  //////////////
+  // Add the loop0 verts
+  for (auto h : H_loop0) {
+    V_handle.push_back(v_origin_H_[h]);
+  }
+  // Add the interior tube verts
+  for (auto v : V_reuse) {
+    V_handle.push_back(v);
+  }
+  for (auto v : V_new) {
+    V_handle.push_back(v);
+  }
+  // Add the loop1 verts
+  for (auto h : H_loop1) {
+    V_handle.push_back(v_origin_H_[h_twin_H_[h]]);
+  }
+  ////////////////////////////////////////
+  // Edges //
+  ///////////
+  // // Add the loop0 edges
+  // for (auto h : H_loop0) {
+  //   E_tube.push_back(e_undirected_H_[h]);
+  // }
+  // // Add interior tube edges
+  // for (auto e : E_reuse) {
+  //   E_tube.push_back(e);
+  // }
+  // for (auto e : E_new) {
+  //   E_tube.push_back(e);
+  // }
+  // // Add the loop1 edges
+  // for (auto h : H_loop1) {
+  //   E_tube.push_back(e_undirected_H_[h]);
+  // }
+  ////////////////////////////////////////
+  // Faces //
+  ///////////
+  // // Add interior tube faces
+  // for (auto f : F_reuse) {
+  //   F_tube.push_back(f);
+  // }
+  // for (auto f : F_new) {
+  //   F_tube.push_back(f);
+  // }
+  ////////////////////////////////////////
+  // Half-edges //
+  ////////////////
+  // // Add the loop0 half-edges
+  // for (auto h : H_loop0) {
+  //   H_tube.push_back(h);
+  //   H_tube.push_back(h_twin_H_[h]);
+  // }
+  // // Add interior tube half-edges
+  // for (auto h : H_reuse) {
+  //   H_tube.push_back(h);
+  // }
+  // for (auto h : H_new) {
+  //   H_tube.push_back(h);
+  // }
+  // // Add the loop1 half-edges
+  // for (auto h : H_loop1) {
+  //   H_tube.push_back(h_twin_H_[h]);
+  //   H_tube.push_back(h);
+  // }
 }
 
 ///////////////////////////////////////////////////////

@@ -7,6 +7,7 @@
 
 #include "igl/opengl/glfw/Viewer.h" // igl::opengl::glfw::Viewer
 #include "meshbrane/chromatin_chain.hpp"
+#include "meshbrane/elastica1d.hpp"
 #include "meshbrane/matrix_mesh.hpp"
 #include "meshbrane/membrane.hpp"
 #include "meshbrane/meshbrane_data_types.hpp"
@@ -60,6 +61,8 @@ struct Viewer {
   void draw_mesh(MatrixMesh &m);
 
   void draw_membrane(Membrane &envelope);
+
+  void draw_elastica1d(Elastica1D &m);
 
   void draw_chromatin_chain(ChromatinChain &m);
 

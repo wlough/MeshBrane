@@ -50,6 +50,8 @@ EnvelopeTestSim::EnvelopeTestSim(const fs::path &path_to_parameters)
     throw std::runtime_error("Fatal error: no parameters found for Membrane");
   }
 
+  filament_.default_init();
+
   // init_concentric_spheres();
   // init_with_npcs();
   // init_glue_tubes_test();
@@ -73,6 +75,7 @@ EnvelopeTestSim::EnvelopeTestSim(const fs::path &path_to_parameters)
   printf("Updated envelope cached data\n");
   envelope_.apply_internal_interactions();
   printf("Applied envelope internal forces\n");
+  filament_.apply_internal_interactions();
 }
 
 // Core methods
@@ -101,23 +104,30 @@ void EnvelopeTestSim::apply_pair_interactions() {
 
 void EnvelopeTestSim::apply_internal_interactions() {
   // envelope_.apply_internal_interactions();
+  filament_.apply_internal_interactions();
 }
 
-void EnvelopeTestSim::clear_interactions() { envelope_.clear_interactions(); }
+void EnvelopeTestSim::clear_interactions() {
+  envelope_.clear_interactions();
+  filament_.clear_interactions();
+}
 
 void EnvelopeTestSim::update_cached_data() {
   //
   envelope_.update_cached_data();
+  filament_.update_cached_data();
 }
 
 void EnvelopeTestSim::apply_thermal_fluctuations(double dt) {
   //
   // envelope_.apply_thermal_fluctuations_to_self(dt, kBT_, rng_);
+  filament_.apply_thermal_fluctuations(dt, kBT_, rng_);
 }
 
 void EnvelopeTestSim::update_state_variables(double dt) {
 
   envelope_.update_own_state_variables(dt);
+  filament_.update_state_variables(dt);
 }
 
 double EnvelopeTestSim::dt_max() {
@@ -173,6 +183,7 @@ void EnvelopeTestSim::draw_scene() {
   viewer_.iglviewer_.data().clear();
   // std::vector<MatrixMesh *> meshes;
   viewer_.draw_wireframe(envelope_);
+  viewer_.draw_elastica1d(filament_);
   // viewer_.draw_mesh(envelope_);
 
   // MatrixMesh m0 = MatrixMesh::icosohedron();
